@@ -80,6 +80,8 @@ class DB:
 
     DB_VERSIONS = (11, )
     DB_STATE_KEY = b'state'
+    # The most headers that fs_block_hashes_rev reads from disk at once.
+    BLOCK_HASHES_BATCH_SIZE = 10_000
 
     utxo_db: Optional['Storage']
 
@@ -565,6 +567,16 @@ class DB:
         return await run_in_thread(self.fs_txids_rev_at_blockheight, block_height)
 
     async def fs_block_hashes_rev(self, height: int, count: int) -> Sequence[bytes]:
+        # The headers are read in batches: all headers of a long chain with
+        # large headers (e.g. AuxPoW) take gigabytes of memory at once.
+        batch_size = self.BLOCK_HASHES_BATCH_SIZE
+        if count > batch_size:
+            bhashes = []
+            for start in range(height, height + count, batch_size):
+                bhashes += await self.fs_block_hashes_rev(
+                    start, min(batch_size, height + count - start))
+            return bhashes
+
         headers_concat, headers_count = await self.read_headers(height, count)
         if headers_count != count:
             raise self.DBError(f'only got {headers_count:,d} headers starting '
