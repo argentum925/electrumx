@@ -92,7 +92,7 @@ Install the prerequisites above.
 
 Check out the code from Github::
 
-    git clone https://github.com/spesmilo/electrumx.git
+    git clone https://github.com/argentum925/electrumx.git
     cd electrumx
 
 You can install with::

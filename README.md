@@ -19,6 +19,23 @@ arbitrary addresses. The server can be exposed publicly, and joined to the publi
 of servers via peer discovery. As of May 2020, a significant chunk of the public
 Electrum server network runs ElectrumX.
 
+### argentum
+
+This fork serves argentum. Install it from this repository: `pip install e-x` installs the
+original version, which is not up to date for argentum.
+```
+$ pip install "e_x[leveldb] @ git+https://github.com/argentum925/electrumx.git"
+```
+It needs a fully synced argentum node that keeps all blocks (not pruned). The settings it needs
+at least, as environment variables (see [docs/environment.rst](docs/environment.rst)):
+```
+COIN=argentum
+DB_ENGINE=leveldb
+DB_DIRECTORY=/path/to/database
+DAEMON_URL=http://rpcuser:rpcpassword@127.0.0.1:13581/
+SERVICES=tcp://:50001
+```
+
 ### Documentation
 
 See [readthedocs](https://electrumx-spesmilo.readthedocs.io).
