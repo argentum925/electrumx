@@ -10,7 +10,8 @@ from electrumx.lib.merkle import Merkle
 from electrumx.server.block_processor import BlockProcessor
 from electrumx.server.db import DB
 
-BATCH = DB.BLOCK_HASHES_BATCH_SIZE
+# DB.BLOCK_HASHES_BATCH_SIZE, written out so that a change of it fails these tests.
+BATCH = 10_000
 # More than two batches, and not a multiple of the batch size.
 COUNT = 2 * BATCH + 7
 REORG_LIMIT = 5
@@ -65,13 +66,19 @@ def chain(request, tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('start, count', (
-    (0, 0), (0, 1), (COUNT - 1, 1), (0, BATCH - 1), (0, BATCH), (0, BATCH + 1),
-    (3, BATCH), (3, BATCH + 1), (BATCH - 1, BATCH + 2), (0, COUNT), (3, COUNT - 3),
+@pytest.mark.parametrize('start, count, reads', (
+    # Up to a batch: one read.
+    (0, 0, [0]), (0, 1, [1]), (COUNT - 1, 1, [1]),
+    (0, BATCH - 1, [BATCH - 1]), (0, BATCH, [BATCH]), (3, BATCH, [BATCH]),
+    # More: full batches, then the rest, if any.
+    (0, BATCH + 1, [BATCH, 1]), (3, BATCH + 1, [BATCH, 1]), (BATCH - 1, BATCH + 2, [BATCH, 2]),
+    (0, 2 * BATCH, [BATCH, BATCH]), (7, 2 * BATCH, [BATCH, BATCH]),
+    (0, COUNT, [BATCH, BATCH, 7]), (3, COUNT - 3, [BATCH, BATCH, 4]),
 ))
-async def test_block_hashes(chain, start, count):
-    db, expected, _read_counts = chain
+async def test_block_hashes(chain, start, count, reads):
+    db, expected, read_counts = chain
     assert await db.fs_block_hashes_rev(start, count) == expected[start:start + count]
+    assert read_counts == reads
 
 
 @pytest.mark.asyncio
@@ -104,9 +111,11 @@ async def test_header_merkle_cache_reads_in_batches(chain):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('start, count', ((COUNT - 1, 2), (COUNT, 1), (0, COUNT + 1), (BATCH, COUNT)))
+@pytest.mark.parametrize('start, count', (
+    (COUNT - 1, 2), (COUNT, 1), (0, COUNT + 1), (BATCH, COUNT), (7, 2 * BATCH + 1),
+))
 async def test_block_hashes_not_on_disk(chain, start, count):
-    '''Hashes beyond the last header are refused, also when only a later batch is short.'''
+    '''Hashes beyond the last header are refused, also when only a later batch is short or missing.'''
     db, _expected, _read_counts = chain
     with pytest.raises(DB.DBError):
         await db.fs_block_hashes_rev(start, count)
